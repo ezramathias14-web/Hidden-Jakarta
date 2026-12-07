@@ -1,0 +1,9 @@
+{
+  "description": "Hidden Jakarta, a premium editorial city guide to hidden coffee shops, restaurants, galleries, bookstores, and quiet places across Jakarta.",
+  "entry": "client/dist/index.html",
+  "managedCronJobs": [],
+  "name": "Hidden Jakarta",
+  "platformVersion": 31,
+  "runtime": "typescript",
+  "slug": "hidden-jakarta"
+}

@@ -1,0 +1,46 @@
+# Data Plan
+
+## Context provenance
+- `Jakarta has more stories to tell.` / `A curated guide to the places, people, and spaces worth discovering.` / `Discover the city beyond the obvious.` (verbatim build request; hero headline, supporting text, and tagline used exactly as given)
+- `Jakarta is more than its busy streets and familiar destinations. Beyond the obvious, there are independent spaces, hidden corners, and stories waiting to be discovered. Hidden Jakarta exists to bring these places closer to you.` (verbatim build request; About page copy direction, used as the About lede)
+- `Do not fabricate addresses, opening hours, or other business information.` / `Never invent places, addresses, reviews, ratings, opening hours, or visitor statistics.` (verbatim build request; drove the decision to ground every place in Meta's places graph and to omit any field the graph did not return — no ratings are shown anywhere)
+- Color palette #F6F5F0 / #20201D / #77766F / #B65D3C / #E4E1D9 / #22231F and typography Instrument Serif + Inter (verbatim build request; adopted as the design system verbatim)
+- Categories Coffee & Cafes, Food & Dining, Art & Culture, Hidden Spaces, Shopping, Architecture and neighborhoods Menteng, Cikini, Blok M, Kemang, Kota Tua, Senopati, Glodok (verbatim build request; the catalog's category set and the seven primary neighborhood guides; three further neighborhoods — Kebayoran Baru, Gambir, Kebon Jeruk — appear only because resolved places sit there, labeled with their true locality)
+- `Bookmarks can initially use localStorage.` (verbatim build request; bookmarks are localStorage-backed, submissions go to the database)
+
+## Tested sources
+### Meta places graph — local-search + places details CLIs
+**Used by**: seedCatalog (post-submit populate), which writes the curated catalog into the places/categories/neighborhoods tables; client reads everything through listPlaces / getPlace / getNeighborhood actions
+**Test command**: `/opt/hatch/bin/local-search --search-type known_place --query "Giyanti Coffee Roastery" --location "Jakarta, Indonesia" --limit 3`, repeated per candidate; then `/opt/hatch/bin/places details <19 ids> --product-source IG --product-source FB --num-gallery-media 4 --num-quotes 0 --motivation "Editorial city guide Hidden Jakarta..."`
+**Sample output**: 19 of 22 web-sourced candidates resolved with verified records. E.g. Giyanti Coffee Roastery (id 1002241620473292): address `Surabaya St No.20, RT.15/RW.5, Jakarta Pusat 10310`, lat -6.19884 / lng 106.83958, hours Tue–Thu 08:30–19:00, Fri–Sun 08:30–20:00, closed Monday, Instagram https://www.instagram.com/giyanticoffee, website http://www.giyanticoffeeroastery.com/. Full resolved set: Giyanti Coffee Roastery (Menteng), Suropati Park (Menteng), Bakoel Koffie (Cikini), Taman Ismail Marzuki (Cikini), M Bloc Space (Blok M), Filosofi Kopi Melawai (Blok M), Pasar Santa + POST Bookshop (Kebayoran Baru), Dia.Lo.Gue + Museum di Tengah Kebun (Kemang), Cafe Batavia + Museum Fatahillah + Toko Merah (Kota Tua), Kopi Es Tak Kie + Pantjoran Tea House (Glodok), Le Quartier + Anomali Coffee Senopati (Senopati), National Gallery of Indonesia (Gambir), Museum MACAN (Kebon Jeruk). All 19: `is_permanently_closed: false`.
+**Processing**: Candidate names came from editorial web sources (below), never from the noisy discovery search (its Kelapa Gading warkop/chain results were rejected as off-brief). Per place, keep only graph-returned fields: street address, locality, coordinates, opening_hours (rendered as scheduled hours, never an 'open now' claim), ig_account/website links. Link hygiene applied: Taman Ismail Marzuki's returned 'website' was a Shopee help URL → omitted; National Gallery's 'website' was an Instagram URL → used as instagram_url; Museum Fatahillah's 'website' was Wikipedia → omitted; Bakoel Koffie's 'ig_account' pointed at a personal account → omitted, its real website kept. Category assigned editorially from the graph's category list mapped onto the brief's six categories. Editorial descriptions and 'why we love it' are original guide copy written for this artifact, clearly the publication's voice; no reviews, ratings, or statistics anywhere. Candidates that never resolved (Aksara Kemang, Museum Proklamasi) were dropped rather than plotted from memory, per the maps playbook.
+
+### Place photography — graph hero banners + image-search skill
+**Used by**: build-time asset pipeline; cover_image and gallery filenames stored in the DB, bytes imported from client/src/assets
+**Test command**: `curl -fsSL -A 'Mozilla/5.0' -H 'Referer: https://www.google.com/' -o giyanti_hero.bin <hero_banner media_url from places details>` then `gm identify giyanti_hero.bin` → `JPEG 1101x1377`. `/opt/hatch/bin/image-search "Cafe Batavia Kota Tua Jakarta interior" --max-results 4` returned real interior photos of the actual café (e.g. lakbayproject.com travel-guide photo, page https://lakbayproject.com/jakarta/).
+**Sample output**: 16 of 19 places carry a `special_photos.hero_banner` in the graph payload. The 3 without (Taman Ismail Marzuki, Cafe Batavia, Pasar Santa) are covered by image-search photos of the actual place (TIM planetarium dome photo from written.id, https://written.id/desain/wajah-baru-dari-taman-ismail-marzuki-tim/).
+**Processing**: Every rendered image is downloaded at build time into client/src/assets (signed fbcdn/instagram URLs are never shipped as src). Each download is preflighted (2xx + image magic via gm identify); AVIF payloads are converted to JPEG. Gallery = hero + up to 2 further verified photos of the same place where the graph/search returned them; a place whose extra photos cannot be verified ships with its cover only. Homepage hero uses a verified atmospheric Jakarta photograph (Kota Tua) sourced the same way. Neighborhood headers reuse verified photos of places in that neighborhood.
+
+### Meta maps — MapViewer + static map fallback
+**Used by**: Discover map view and place detail mini-map (MapViewer from @hatch/space-sdk/map, baseStyle light); static fallback image generated at build time
+**Test command**: coordinates for all 19 places come from the graph payload above (trusted, named lat/lng); static fallback generated with `bun /opt/muse/assets/artifacts/scripts/map_urls.mjs static map-options.json` (center = bounding box of the 19 points, scale 2) and fetched into client/src/assets during Build, shown only via onUnavailable alongside the place list, with the required attribution notices link.
+**Processing**: Google Maps links are built only via the map helpers (mapsSearchUrl/mapsDirectionsUrl) from stored PlaceRef fields, opened in a new tab; no hand-built URLs, no other tile source.
+
+## Web-search sources
+### Jakarta hidden-gem editorial coverage (candidate discovery only)
+**Delivered by**: seedCatalog content curation (names only — all facts re-verified through the places graph)
+**Checked with**: browser.search `Jakarta hidden gems independent coffee shops bookstores galleries Menteng Kemang Blok M curated guide` → The Smart Local indie hangout list (Aksara, Dia.Lo.Gue, POST Bookshop, M Bloc), Discover ASR Menteng/Cikini guide (Taman Suropati, Taman Ismail Marzuki), ORBIS Jakarta register (Bakoel Koffie since 1878, Giyanti at Jl. Surabaya No. 20). Search-result URLs are provenance for candidacy only; no fact or link from them ships unverified.
+
+## Long-term data behavior
+- **Refresh policy**: The catalog is a curated editorial snapshot grounded at build time; no scheduled refresh (hours/addresses change slowly and re-verification is an editorial act). Place submissions accumulate in the submissions table for the editor; nothing auto-publishes.
+- **Growth**: Places/categories/neighborhoods are seeded once by the idempotent seedCatalog action (insert-only-if-empty, never rewrites rows on later opens). Submissions grow by user action only. Bookmarks live in the reader's localStorage.
+- **Ordering**: Discover defaults to Editor's picks (featured first, then newest by created_at); sort control offers Newest. Homepage featured rail uses the featured flag from the graph-verified seed set.
+- **Time semantics**: Opening hours are stored and rendered as scheduled local hours in Asia/Jakarta exactly as the graph returned them (e.g. `Tue–Thu 08:30–19:00`); no live open/closed computation is claimed. created_at is a creation instant rendered viewer-local.
+
+## Rejected approaches
+- **Tried**: local-search `--search-type discovery` for coffee/food/culture across Jakarta
+  **Why rejected**: Results skewed to Kelapa Gading street stalls and chains (Kopi Kenangan, Dunkin') — the opposite of the brief's curated editorial guide. Switched to web-sourced candidate names resolved one-by-one with known_place, per the maps playbook.
+- **Tried**: Shipping graph gallery/hero media URLs directly as image sources
+  **Why rejected**: They are signed, expiring fbcdn/instagram CDN URLs that break from the published artifact; bytes are downloaded into owned assets instead.
+- **Tried**: Aksara Kemang and Museum Proklamasi as catalog entries
+  **Why rejected**: Neither resolved in the places graph after repeated attempts; the playbook forbids naming/plotting unresolved candidates, so the catalog ships without them.
